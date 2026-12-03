@@ -13,7 +13,7 @@ import numpy as np
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[2]
-CLIPS = {'Idle', 'Walk', 'Jab', 'Heavy', 'Kick', 'Uppercut', 'Special',
+CLIPS = {'Idle', 'Walk', 'Crouch', 'Jab', 'Heavy', 'Kick', 'Uppercut', 'Special',
          'Grab', 'Hit', 'Block', 'Jump', 'KO', 'Dizzy', 'Victory'}
 
 

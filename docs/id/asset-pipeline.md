@@ -10,7 +10,7 @@ Semua aset seni dalam game dibuat dengan pipeline ini:
 | Aset | Alat | Lokasi |
 |---|---|---|
 | 42 model petarung | Rodin MCP `Generate3DFromPrompt` (prompt di `tools/rodin/characters.json`) | `assets/source/rodin/*.glb` (tidak di git, 404 MB) |
-| Rigging, 14 klip animasi, pemangkasan, optimasi tekstur, render pratinjau | Blender 5.2 tanpa UI lewat `tools/blender/process_character.py` | `assets/models/characters/*.glb`, `assets/generated/previews/*.png` |
+| Rigging, 15 klip animasi, pemangkasan, optimasi tekstur, render pratinjau | Blender 5.2 tanpa UI lewat `tools/blender/rebuild_characters.py` (`rerig_character.py` + `fighting_anims.py`) | `assets/models/characters/*.glb`, `assets/generated/previews/*.png` |
 | 4 figuran penonton (instancing) | Rodin MCP + `tools/blender/process_prop.py` (2,5 ribu segitiga) | `assets/models/crowd/` |
 | Concept art, key art, 18 backdrop arena lukis, 4 tekstur tanah, siluet wayang | Rodin MCP `GenerateImageWithNanoBanana2` | `assets/concept`, `assets/ui`, `assets/backdrops`, `assets/textures` |
 | 13 suara announcer | Rodin MCP `GenerateVoiceWithElevenLabsV3` | `assets/audio/voice/*.mp3` |
@@ -41,46 +41,41 @@ python tools/blender/process_all.py --only pesilat --force
 
 Nama klip adalah kontrak dengan `GltfFighterModel`. Petarung tanpa glb memakai `ProceduralFighterModel`.
 
-## Perbaikan lengan dan validasi ekspor
+## Rigging ulang penuh dan validasi ekspor
 
-Rig otomatis lama dapat mengira ujung senjata atau sayap sebagai tangan. Untuk karakter yang sudah
-ada, gunakan `repair_character_arms.py` dengan posisi bahu/siku/pergelangan/telapak yang ditinjau
-dalam `arm_landmarks.json` serta wilayah properti kaku dalam `arm_skin_overrides.json`. Geometri
-dan tekstur sumber dipertahankan; bobot lengan diperbaiki dan 14 animasi lengan dibuat ulang memakai
-IK dua tulang. Koordinat landmark mengacu ke capture ortografis depan pada pose dasar, diperkecil
-menjadi lebar 240 px. Tinjau ulang koordinat bila mesh sumber berubah.
+Rig bone-heat otomatis lama + pemotongan jahitan destruktif dapat melubangi tangan, membengkokkan senjata,
+atau meninggalkan lengan yang menempel pada karakter bertolak pinggang. Seluruh 42 petarung kini dibangun
+ulang secara bersih dari baseline utuh (`out/character-audit/original-models/`) menggunakan pipeline
+rigging geodesik penuh:
 
-Gunakan GLB asli sebagai masukan, bukan hasil perbaikan berulang. Cadangan awal pada checkout ini
-ada di `out/character-audit/original-models/`. Dengan Blender tersedia pada PATH:
+- `tools/blender/character_rig_data.json` — landmark 3D terverifikasi (garis tengah torso, klavikula,
+  lengan, kaki, ekor/sayap opsional, gaya bertarung, dan metadata properti/gerak) untuk 42 petarung.
+- `tools/blender/rerig_character.py` — membangun armature terhubung 20–22 tulang, memisahkan kontak
+  pose-dasar yang benar-benar ter-weld secara lokal + menutup lubang + membentuk kepalan solid bila perlu,
+  lalu menghitung bobot skinning Voronoi geodesik (tangan dan senjata 100% kaku, transisi sendi mulus).
+- `tools/blender/fighting_anims.py` — mensintesis seluruh 15 klip pada 30 FPS (`Idle, Walk, Crouch, Jump,
+  Jab, Heavy, Kick, Uppercut, Special, Grab, Hit, Block, KO, Dizzy, Victory`) dalam 6 gaya bertarung
+  (`martial`, `brawler`, `agile`, `brute`, `beast`, `mystic`) dengan IK kaki 2-tulang memijak tanah,
+  IK lengan bebas-pelintir, protraksi klavikula, stabilisasi kepala, ruang aman properti, serta gerak
+  ekor dan sayap.
+- `tools/blender/rebuild_characters.py` — skrip batch headless (mendukung `--only id,id`).
 
-```bash
-blender -b --python-exit-code 1 -P tools/blender/repair_character_arms.py -- --models out/character-audit/original-models --output out/character-audit/repaired
-blender -b --python-exit-code 1 -P tools/blender/audit_characters.py -- --models out/character-audit/repaired --output out/character-audit/after
-```
-
-Periksa capture pose dasar/depan/samping, idle, jab, dan `audit.json`; kesalahan menggagalkan audit.
-
-Mesh Rodin ter-weld: di bagian tangan yang menempel ke pinggang atau paha pada pose sumber, permukaan
-lengan tersambung ke badan, dan setelah lengan hasil perbaikan bergerak sambungan itu meregang menjadi
-lembaran yang menggantung dari tangan. `cut_arm_seams.py` melepaskannya tanpa merusak properti, rambut,
-atau wajah: verteks setengah lengan/setengah badan di-snap ke satu sisi (campuran hanya dipertahankan
-di sekitar bahu), permukaan berbobot lengan yang terletak di torso (rompi, bagian depan baju)
-dikembalikan ke badan, semua klip dievaluasi, lalu hanya face jahitan lengan-badan yang meregang yang
-dipotong; serpihan lepas dibuang dan lubang pendek ditutup.
+Gunakan GLB baseline utuh di `out/character-audit/original-models/` sebagai masukan; jangan memproses
+ulang hasil ekspor berulang kali. Dengan Blender 5.2 terpasang:
 
 ```bash
-blender -b --python-exit-code 1 -P tools/blender/cut_arm_seams.py -- --models out/character-audit/repaired --output out/character-audit/seamed
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/idle - out/character-audit/seamed idle
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/heavy - out/character-audit/seamed heavy
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/victory - out/character-audit/seamed victory
+blender -b --python-exit-code 1 -P tools/blender/rebuild_characters.py -- --models out/character-audit/original-models --output out/character-audit/rerig-all
+blender -b --python-exit-code 1 -P tools/blender/audit_characters.py -- --models out/character-audit/rerig-all --output out/character-audit/rerig-audit --no-capture
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/idle - out/character-audit/rerig-all idle
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/heavy - out/character-audit/rerig-all heavy
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/victory - out/character-audit/rerig-all victory
 ```
 
-`previews <dir> [id,id|-] [folder model|-] [idle|jab|heavy|block|victory]` merender lewat jalur glTF
-game sendiri, sehingga yang ditinjau sama dengan yang dilihat pemain. Salin hanya petarung yang lolos
-ke `assets/models/characters/`; pertahankan model asli bila masih ada bagian yang melayang. Pada
-putaran ini 40 dari 42 dipromosikan; **genderuwo** (cakar melayang lepas dari lengan: landmark tangannya
-tidak cocok dengan geometri tangan) dan **tukang-parkir** (sisi rompi ikut terangkat saat Victory)
-tetap memakai model asli. Lalu capture ulang potret UI dan audit:
+`previews <dir> [id,id|-] [folder model|-] [idle|crouch|jab|heavy|kick|uppercut|special|block|ko|victory]`
+merender lewat jalur glTF ThreeNet game sendiri, sehingga yang ditinjau sama dengan yang dilihat pemain.
+Seluruh 42 dari 42 petarung (termasuk **genderuwo** dan **tukang-parkir** yang sebelumnya tertahan) lolos
+audit Blender maupun tinjauan ThreeNet dan dipromosikan ke `assets/models/characters/`. Lalu capture ulang
+potret UI dan audit runtime:
 
 ```bash
 dotnet run --project tools/TarkamArena.Tools -- previews          # potret transparan -> assets/generated/previews
@@ -88,10 +83,10 @@ dotnet run --project tools/TarkamArena.Tools -- characters out/character-audit/e
 ```
 
 Perintah `characters` mengambil lima pose setiap petarung melalui model runtime, menolak GLB dengan
-klip tidak lengkap tanpa menyembunyikan masalah lewat model cadangan, dan menulis manifest.
-Sembilan petarung DLC prosedural juga diperiksa. Ketiga skrip Blender mendukung `--only id,id`.
-Set `TARKAM_ASSETS` ke path absolut folder `assets` repositori saat memeriksa build pengembangan;
-build ulang aplikasi sesudahnya untuk memperbarui salinan aset di samping executable.
+kurang dari 15 klip tanpa menyembunyikan masalah lewat model cadangan, dan menulis manifest.
+Sembilan petarung DLC prosedural juga diperiksa. Set `TARKAM_ASSETS` ke path absolut folder `assets`
+repositori saat memeriksa build pengembangan; build ulang aplikasi sesudahnya untuk memperbarui salinan
+aset di samping executable.
 
 ## Menambah petarung
 

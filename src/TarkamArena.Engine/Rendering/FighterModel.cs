@@ -79,6 +79,9 @@ public abstract class FighterModel
     public CharacterDefinition Character { get; }
     public FighterClip CurrentClip { get; protected set; } = FighterClip.Idle;
 
+    /// <summary>Whether this model ships an authored Crouch animation clip (skipping root squash).</summary>
+    protected virtual bool HasCrouchClip => false;
+
     /// <summary>World position of the chest, for effects that attach to the fighter.</summary>
     public Vector3 ChestPosition => Root.Position + new Vector3(0, Character.Body.Height * 0.65f, 0);
 
@@ -112,7 +115,7 @@ public abstract class FighterModel
         float scaleY = 1f;
         if (f.Status == FighterStatus.Juggle && !f.Grounded)
             lean = -MathF.Min(1.2f, f.JuggleCount * 0.25f + 0.3f);
-        if (f.Status == FighterStatus.Crouch) scaleY = 0.8f;
+        if (f.Status == FighterStatus.Crouch && !HasCrouchClip) scaleY = 0.8f;
         if (f.Status == FighterStatus.Dodge) lift = MathF.Sin(MathF.Min(1, f.StatusFrame / 20f) * MathF.PI) * 0.15f;
 
         // A dodge steps into the background lane for a moment, which reads as a sidestep.
@@ -157,10 +160,14 @@ public sealed class GltfFighterModel : FighterModel
 
     public int ClipCount => _clips.Count;
 
+    protected override bool HasCrouchClip => _clips.ContainsKey(FighterClip.Crouch);
+
     protected override void Animate(FighterClip clip, float seconds, in FighterState f, float dt, float time)
     {
-        // Crouch has no authored clip; the root squash handles it over the idle pose.
-        var source = clip == FighterClip.Crouch ? FighterClip.Block : clip;
+        // Play the authored Crouch clip natively when shipped; fall back to Block for legacy 14-clip models.
+        var source = clip == FighterClip.Crouch && !_clips.ContainsKey(FighterClip.Crouch)
+            ? FighterClip.Block
+            : clip;
         bool restart = f.Status != _lastStatus || f.Move != _lastMove || (f.Status == FighterStatus.Attack && f.StatusFrame < _lastStatusFrame);
         _lastStatus = f.Status;
         _lastMove = f.Move;

@@ -10,7 +10,7 @@ All art in the game was produced with this pipeline:
 | Asset | Tool | Where |
 |---|---|---|
 | 42 fighter models | Rodin MCP `Generate3DFromPrompt` (prompts in `tools/rodin/characters.json`) | `assets/source/rodin/*.glb` (not in git, 404 MB) |
-| Rigging, 14 animation clips, decimation, texture optimisation, preview renders | Blender 5.2 headless via `tools/blender/process_character.py` | `assets/models/characters/*.glb`, `assets/generated/previews/*.png` |
+| Rigging, 15 animation clips, decimation, texture optimisation, preview renders | Blender 5.2 headless via `tools/blender/rebuild_characters.py` (`rerig_character.py` + `fighting_anims.py`) | `assets/models/characters/*.glb`, `assets/generated/previews/*.png` |
 | 4 instanced crowd extras | Rodin MCP + `tools/blender/process_prop.py` (2.5k tris) | `assets/models/crowd/` |
 | Concept art, key art, 18 painted stage backdrops, 4 ground textures, wayang silhouettes | Rodin MCP `GenerateImageWithNanoBanana2` | `assets/concept`, `assets/ui`, `assets/backdrops`, `assets/textures` |
 | 13 announcer lines | Rodin MCP `GenerateVoiceWithElevenLabsV3` | `assets/audio/voice/*.mp3` |
@@ -42,46 +42,40 @@ python tools/blender/process_all.py --only pesilat --force
 The clip names are a contract with `GltfFighterModel`. A fighter without a glb falls back to
 `ProceduralFighterModel`.
 
-## Arm repair and export validation
+## Full-body re-rigging and export validation
 
-The original automatic rig can mistake a weapon or wing tip for a hand. For existing fighters,
-use `repair_character_arms.py` with the reviewed shoulder/elbow/wrist/palm positions in
-`arm_landmarks.json` and rigid prop regions in `arm_skin_overrides.json`. It preserves source
-geometry and textures, rebinds the arms, and rebuilds all 14 arm animations with two-bone IK.
-The landmark coordinates refer to the front orthographic bind-pose audit (scaled to 240 px wide).
-Review them whenever the source mesh changes; they are not universal humanoid proportions.
+The original automatic bone-heat rig + destructive seam cutting could hollow hands, bend held props,
+or leave fused arms on characters with hands resting on hips/vests. All 42 fighters are now built cleanly
+from the intact uncut baseline (`out/character-audit/original-models/`) using the geodesic full-body
+pipeline:
 
-Keep the original GLBs as the input; do not repeatedly repair already-repaired exports. This
-checkout's baseline is backed up under `out/character-audit/original-models/`. With Blender on PATH:
+- `tools/blender/character_rig_data.json` — verified 3D landmarks (torso midline, clavicles, arms, legs,
+  optional tail/wings, combat style, and prop/locomotion metadata) for all 42 fighters.
+- `tools/blender/rerig_character.py` — builds a connected 20–22 bone armature, applies localized rest-pose
+  weld separation + cap closing + stylized fist grafting ONLY on genuinely fused contacts, and computes
+  kinematic-chain geodesic Voronoi skin weights (100% rigid hands and held weapons, smooth joint blends).
+- `tools/blender/fighting_anims.py` — synthesizes all 15 clips at 30 FPS (`Idle, Walk, Crouch, Jump, Jab,
+  Heavy, Kick, Uppercut, Special, Grab, Hit, Block, KO, Dizzy, Victory`) across six personality styles
+  (`martial`, `brawler`, `agile`, `brute`, `beast`, `mystic`) with grounded 2-bone leg IK, twist-free
+  parallel-transport arm IK, clavicle protraction, head stabilization, prop clearances, and tail/wing motion.
+- `tools/blender/rebuild_characters.py` — headless batch driver (accepts `--only id,id`).
 
-```bash
-blender -b --python-exit-code 1 -P tools/blender/repair_character_arms.py -- --models out/character-audit/original-models --output out/character-audit/repaired
-blender -b --python-exit-code 1 -P tools/blender/audit_characters.py -- --models out/character-audit/repaired --output out/character-audit/after
-```
-
-Inspect the rest/front/side, idle and jab captures and `audit.json`; errors fail the audit.
-
-Rodin meshes are welded: where a hand rested on the hip or thigh in the source pose, the arm surface
-is stitched to the body, and once the repaired arms move those stitches stretch into sheets hanging
-from the hands. `cut_arm_seams.py` frees them without touching props, hair or faces: it snaps
-half-arm/half-body vertices to one side (blending is kept only around the shoulder), returns
-arm-weighted surface that lies on the torso (vests, shirt fronts) to the body, evaluates every clip
-and cuts only the arm-to-body seam faces that stretch, then removes the loose fragments and closes
-short holes.
+Keep the uncut baseline GLBs under `out/character-audit/original-models/` as the input; never re-process
+already-exported GLBs. With Blender 5.2 installed:
 
 ```bash
-blender -b --python-exit-code 1 -P tools/blender/cut_arm_seams.py -- --models out/character-audit/repaired --output out/character-audit/seamed
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/idle - out/character-audit/seamed idle
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/heavy - out/character-audit/seamed heavy
-dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/victory - out/character-audit/seamed victory
+blender -b --python-exit-code 1 -P tools/blender/rebuild_characters.py -- --models out/character-audit/original-models --output out/character-audit/rerig-all
+blender -b --python-exit-code 1 -P tools/blender/audit_characters.py -- --models out/character-audit/rerig-all --output out/character-audit/rerig-audit --no-capture
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/idle - out/character-audit/rerig-all idle
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/heavy - out/character-audit/rerig-all heavy
+dotnet run --project tools/TarkamArena.Tools -- previews out/character-audit/review/victory - out/character-audit/rerig-all victory
 ```
 
-`previews <dir> [id,id|-] [models dir|-] [idle|jab|heavy|block|victory]` renders through the game's
-own glTF path, so what you review is what players see. Copy only the fighters that pass to
-`assets/models/characters/`; keep the original model for any that still show floating parts.
-In this pass 40 of 42 were promoted; **genderuwo** (claws float off the arms: its hand landmarks
-do not match the hand geometry) and **tukang-parkir** (vest sides lift with the arms in Victory)
-keep their original models. Then recapture the UI portraits and the audit:
+`previews <dir> [id,id|-] [models dir|-] [idle|crouch|jab|heavy|kick|uppercut|special|block|ko|victory]`
+renders through the game's own ThreeNet glTF path, so what you review is what players see. All 42 of 42
+fighters (including previously stuck **genderuwo** and **tukang-parkir**) pass both Blender audit and
+ThreeNet review and are promoted to `assets/models/characters/`. Then recapture the UI portraits and the
+runtime character audit:
 
 ```bash
 dotnet run --project tools/TarkamArena.Tools -- previews          # transparent portraits -> assets/generated/previews
@@ -89,10 +83,10 @@ dotnet run --project tools/TarkamArena.Tools -- characters out/character-audit/e
 ```
 
 The `characters` command captures five poses per roster entry using the actual runtime model,
-rejects authored GLBs with missing clips instead of silently using a fallback, and writes a manifest.
-It also covers the nine procedural DLC fighters. All three Blender scripts accept `--only id,id`.
-Set `TARKAM_ASSETS` to the repository's absolute `assets` path when checking a development build;
-rebuild the app afterwards so copied content beside the executable is refreshed.
+rejects authored GLBs with fewer than 15 clips instead of silently using a fallback, and writes a manifest.
+It also covers the nine procedural DLC fighters. Set `TARKAM_ASSETS` to the repository's absolute `assets`
+path when checking a development build; rebuild the app afterwards so copied content beside the executable
+is refreshed.
 
 ## Adding a fighter
 

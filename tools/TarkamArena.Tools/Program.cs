@@ -312,9 +312,14 @@ static void RenderPreview(Renderer renderer, Scene scene, CharacterDefinition c,
     f.Facing = 1;
     var (status, move, frames) = pose switch
     {
+        "crouch" => (FighterStatus.Crouch, MoveId.Jab, 10),
         "jab" => (FighterStatus.Attack, MoveId.Jab, 3),
         "heavy" => (FighterStatus.Attack, MoveId.Heavy, 10),
+        "kick" => (FighterStatus.Attack, MoveId.LowLight, 6),
+        "uppercut" => (FighterStatus.Attack, MoveId.Launcher, 8),
+        "special" => (FighterStatus.Attack, MoveId.SpecialNeutral, 10),
         "block" => (FighterStatus.Blockstun, MoveId.Jab, 5),
+        "ko" => (FighterStatus.KO, MoveId.Jab, 14),
         "victory" => (FighterStatus.Victory, MoveId.Jab, 15),
         _ => (FighterStatus.Idle, MoveId.Jab, 12),
     };
@@ -428,7 +433,7 @@ static object RenderCharacterAudit(Scene scene, Renderer renderer, CharacterDefi
         ? new GltfFighterModel(scene, c, AssetLocator.PathOf(c.ModelPath))
         : new ProceduralFighterModel(scene, cache, c);
     int clips = model is GltfFighterModel gltf ? gltf.ClipCount : 0;
-    if (authored && clips != 14) throw new InvalidDataException($"{c.Id}: expected 14 clips, found {clips}");
+    if (authored && clips < 15) throw new InvalidDataException($"{c.Id}: expected at least 15 clips, found {clips}");
     var context = new MatchContext(new MatchSetup(MatchRules.For(GameMode.Training), Stages.All[0], [new FighterEntry(c), new FighterEntry(c)]));
     var state = MatchSimulation.CreateInitialState(context);
     ref var fighter = ref state.Fighters[0];

@@ -2,6 +2,31 @@
 
 *Dibuat oleh Ariana Mischa Fadhila dari Syubadubin Studios.*
 
+## 2026-12-03 — v0.2.3
+
+### Done / Selesai
+
+- **Full-body re-rig & lifelike animations (42/42) / Rigging ulang penuh & animasi lebih hidup (42/42)**:
+  Re-rigged all 42 Rodin fighter models cleanly from the intact uncut baseline (`out/character-audit/original-models/*.glb`)
+  using the new geodesic full-body rigging pipeline (`tools/blender/rerig_character.py`, `tools/blender/character_rig_data.json`,
+  `tools/blender/fighting_anims.py`, `tools/blender/rebuild_characters.py`). Every fighter now ships a connected 20–22 bone
+  armature (hips, spine, chest, neck, head, clavicles, upper arms, forearms, rigid hands, thighs, shins, feet, plus tails on
+  `bekantan`/`komodo`/`harimau-sumatra` and wings on `baphomet`/`cenderawasih`), kinematic-chain geodesic Voronoi skinning
+  with 100% rigid hands and held weapons, and localized rest-pose weld separation + fist grafting only on genuinely fused contacts.
+  All 42/42 fighters — including previously stuck **genderuwo** and **tukang-parkir** — pass Blender `audit_characters.py`
+  with 0 errors and runtime ThreeNet inspection across Idle, Heavy, and Victory.
+  Seluruh 42 model petarung hasil Rodin di-rig ulang dari baseline utuh menggunakan pipeline skinning geodesik penuh dan
+  animasi baru bergaya bertarung; 42/42 lolos audit Blender & ThreeNet termasuk `genderuwo` dan `tukang-parkir`.
+- **15 fighting-game animation clips (30 FPS) / 15 klip animasi pertarungan (30 FPS)**:
+  Regenerated all 15 clips (`Idle, Walk, Crouch, Jump, Jab, Heavy, Kick, Uppercut, Special, Grab, Hit, Block, KO, Dizzy, Victory`)
+  across six distinct combat styles (`martial`, `brawler`, `agile`, `brute`, `beast`, `mystic`) with grounded 2-bone leg IK,
+  twist-free parallel-transport arm IK, clavicle protraction, spine counter-rotation, head gaze stabilization, prop-aware
+  guard clearance, floating/hopping locomotion, and secondary wing/tail motion.
+- **Engine (`GltfFighterModel`)**: plays authored `FighterClip.Crouch` natively without root `scaleY = 0.8f` squash (falling
+  back to `Block` + squash only on procedural or legacy 14-clip models).
+- **Assets & Audit**: all 42 UI portraits (`assets/generated/previews/*.png`) and character review sheets
+  (`docs/screenshots/characters/`) regenerated through ThreeNet; `TarkamArena.Tools -- characters` validates all 15 clips.
+
 ## 2026-10-19 — v0.2.2
 
 ### Done / Selesai
@@ -71,8 +96,6 @@
 - On a busy or integrated GPU (or while the window is covered) the first frames of an arena can take
   tens of seconds (pipeline and texture warm-up); the VS card stays up until the arena is ready.
 - Signature props and summons are primitive rigs, not authored models yet.
-- Genderuwo and Tukang Parkir still use their original (arms-fused) models; their landmarks/vest
-  weights need a manual pass in Blender.
 
 ## 2026-10-18 — v0.1.0
 
